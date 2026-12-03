@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>For you</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500;1,600&display=swap" rel="stylesheet">
+<style>
+:root{--bg1:#3a1a47;--bg2:#0e0716;--ink:#fff0f4;--soft:#eebccb;--card:rgba(22,10,30,.52);--line:rgba(246,184,203,.3);color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:radial-gradient(ellipse at 50% 15%,var(--bg1),var(--bg2) 72%);color:var(--ink);font-family:"Cormorant Garamond",Georgia,"Times New Roman",serif;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#sky{position:fixed;inset:0;pointer-events:none}
+.stage{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 6vh);display:flex;justify-content:center;padding:0 16px;pointer-events:none;z-index:2}
+.card{width:100%;max-width:33rem;text-align:center;padding:22px 24px;border:1px solid var(--line);border-radius:26px;background:var(--card);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 0 60px rgba(246,150,185,.16);pointer-events:auto}
+.msg{font-size:clamp(1.45rem,5.2vw,2.15rem);line-height:1.28;font-style:italic;font-weight:600;margin:0;min-height:3.9em;display:flex;align-items:center;justify-content:center;text-shadow:0 0 22px rgba(246,150,185,.45)}
+.cur::after{content:"";display:inline-block;width:2px;height:1em;background:var(--soft);margin-left:3px;vertical-align:-.12em;animation:bl 1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+#body{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+#body:empty{display:none}
+button,input{font:inherit;font-size:1.2rem;font-weight:600;color:var(--ink);background:rgba(246,184,203,.12);border:1px solid var(--line);border-radius:999px;padding:9px 20px}
+button{cursor:pointer}
+button:hover{background:rgba(246,184,203,.26)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--soft);outline-offset:3px}
+button.main{background:linear-gradient(135deg,#f6a6bf,#e86f98);color:#2a0f24;border-color:transparent}
+button.done{opacity:.55}
+input{width:min(16rem,100%);text-align:center;font-style:italic;-webkit-user-select:text;user-select:text}
+.star{position:absolute;width:46px;height:46px;margin:-23px 0 0 -23px;padding:0;border:0;border-radius:50%;background:radial-gradient(circle,rgba(255,236,170,.28),rgba(255,236,170,0) 70%);color:#ffe9a8;font-size:1.5rem;pointer-events:auto;animation:tw 2.4s ease-in-out infinite}
+.star.lit{background:radial-gradient(circle,rgba(255,200,215,.7),rgba(255,200,215,0) 70%);color:#fff;text-shadow:0 0 14px #ff9ec0;animation:none}
+@keyframes tw{50%{transform:scale(1.18);opacity:.7}}
+.seal{width:54px;height:54px;padding:0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f08aa1,#b92e55);border:0;font-size:1.5rem;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.seal.done{opacity:1;background:radial-gradient(circle at 35% 30%,#ffb3c6,#e0527a)}
+.hint{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);text-align:center;color:var(--soft);font-size:1.05rem;font-style:italic;opacity:.7;pointer-events:none;margin:0}
+.pop{position:fixed;z-index:3;pointer-events:none;font-style:italic;font-weight:600;font-size:1.3rem;color:#ffd1df;text-shadow:0 0 12px #ff8fb4;white-space:nowrap;animation:up 1.4s ease-out forwards}
+@keyframes up{from{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,-70px)}}
+@media (prefers-reduced-motion:reduce){.cur::after,.star{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<div id="sky"></div>
+<div class="stage"><div class="card">
+  <p class="msg cur" id="msg" aria-live="polite"></p>
+  <div id="body"></div>
+</div></div>
+<p class="hint">tap anywhere to plant a flower 🌷 (it’ll compliment you)</p>
+<script>
+(function(){
+var cv=document.getElementById('c'),ctx=cv.getContext('2d'),W,H;
+var msgEl=document.getElementById('msg'),body=document.getElementById('body'),sky=document.getElementById('sky');
+var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+var TAU=6.2832,hues=[340,350,355,10,320,300,28],name='my love';
+var stars=[],flies=[],petals=[],flowers=[],shoot=null;
+function resize(){var d=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);
+  stars=[];for(var i=0;i<110;i++)stars.push({x:Math.random()*W,y:Math.random()*H*.8,r:Math.random()*1.3+.3,p:Math.random()*6});
+  flies=[];for(var j=0;j<26;j++)flies.push({x:Math.random()*W,y:H*(.35+Math.random()*.6),p:Math.random()*6,s:.2+Math.random()*.4});}
+resize();addEventListener('resize',resize);
+function ease(t){return t<0?0:t>1?1:1-Math.pow(1-t,3);}
+function plant(x,y,hue){
+  var base=H*(0.9+Math.random()*0.07);
+  flowers.push({x:x,base:base,hy:Math.min(y,base-80),hue:hue==null?hues[Math.floor(Math.random()*hues.length)]:hue,r:22+Math.random()*14,n:7+Math.floor(Math.random()*4),rot:Math.random()*6,lean:(Math.random()-.5)*44,ph:Math.random()*6,t:reduce?2:0});
+  if(flowers.length>90)flowers.shift();
+}
+function drawFlower(f,time){
+  var g=ease(f.t),b=ease((f.t-.7)/.6);
+  var ex=f.x+f.lean*g+Math.sin(time/1700+f.ph)*6*g,ey=f.base-(f.base-f.hy)*g;
+  ctx.strokeStyle='#5f9468';ctx.lineWidth=3;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(f.x,f.base);ctx.quadraticCurveTo(f.x+f.lean*.1,(f.base+ey)/2,ex,ey);ctx.stroke();
+  if(g>.4){var k=ease((g-.4)/.6),lx=(f.x+ex)/2,ly=(f.base+ey)/2+12;
+    ctx.fillStyle='#4f8559';
+    ctx.save();ctx.translate(lx,ly);ctx.rotate(-.7);ctx.beginPath();ctx.ellipse(11,0,13*k,5*k,0,0,TAU);ctx.fill();ctx.restore();
+    ctx.save();ctx.translate(lx,ly+16);ctx.rotate(.7);ctx.beginPath();ctx.ellipse(-11,0,11*k,4.5*k,0,0,TAU);ctx.fill();ctx.restore();}
+  if(b>0){
+    var R=f.r*b,gl=ctx.createRadialGradient(ex,ey,0,ex,ey,R*2.4);
+    gl.addColorStop(0,'hsla('+f.hue+',90%,70%,.34)');gl.addColorStop(1,'hsla('+f.hue+',90%,70%,0)');
+    ctx.fillStyle=gl;ctx.beginPath();ctx.arc(ex,ey,R*2.4,0,TAU);ctx.fill();
+    ctx.save();ctx.translate(ex,ey);ctx.rotate(f.rot+time/12000);
+    var rings=[[1,f.n,0,72],[.68,f.n,.5,62],[.4,f.n-2,.2,54]];
+    for(var q=0;q<3;q++){var rg=rings[q];
+      for(var i=0;i<rg[1];i++){ctx.save();ctx.rotate((i+rg[2])*TAU/rg[1]);
+        ctx.fillStyle='hsl('+f.hue+',80%,'+rg[3]+'%)';
+        ctx.beginPath();ctx.ellipse(0,-R*.6*rg[0],R*.34*rg[0],R*.62*rg[0],0,0,TAU);ctx.fill();ctx.restore();}}
+    ctx.fillStyle='#ffd77a';ctx.beginPath();ctx.arc(0,0,R*.16,0,TAU);ctx.fill();
+    ctx.restore();
+  }
+}
+var last=0,acc=0,sacc=0;
+function loop(time){
+  var dt=Math.min((time-last)/1000,.05);last=time;
+  ctx.clearRect(0,0,W,H);
+  var m=ctx.createRadialGradient(W*.8,H*.16,0,W*.8,H*.16,Math.min(W,H)*.5);
+  m.addColorStop(0,'rgba(255,225,236,.16)');m.addColorStop(1,'rgba(255,225,236,0)');ctx.fillStyle=m;ctx.fillRect(0,0,W,H);
+  for(var i=0;i<stars.length;i++){var s=stars[i];ctx.fillStyle='rgba(255,236,244,'+(.35+.4*Math.sin(time/900+s.p))+')';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,TAU);ctx.fill();}
+  if(!reduce){
+    sacc+=dt;if(!shoot&&sacc>7){sacc=0;shoot={x:Math.random()*W*.6+W*.3,y:H*.05+Math.random()*H*.2,l:0};}
+    if(shoot){shoot.l+=dt*1.6;var sx=shoot.x-shoot.l*220,sy=shoot.y+shoot.l*90,gs=ctx.createLinearGradient(shoot.x-(shoot.l-.12)*220,shoot.y+(shoot.l-.12)*90,sx,sy);
+      gs.addColorStop(0,'rgba(255,240,246,0)');gs.addColorStop(1,'rgba(255,240,246,.9)');ctx.strokeStyle=gs;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(shoot.x-(shoot.l-.25)*220,shoot.y+(shoot.l-.25)*90);ctx.lineTo(sx,sy);ctx.stroke();if(shoot.l>1)shoot=null;}
+  }
+  var gr=ctx.createLinearGradient(0,H*.86,0,H);gr.addColorStop(0,'rgba(40,18,52,0)');gr.addColorStop(1,'rgba(40,18,52,.95)');ctx.fillStyle=gr;ctx.fillRect(0,H*.86,W,H*.14);
+  for(var a=0;a<flowers.length;a++){var f=flowers[a];if(f.t<2)f.t+=dt*.5;drawFlower(f,time);}
+  if(!reduce){
+    for(var j=0;j<flies.length;j++){var o=flies[j];o.x+=Math.sin(time/2300+o.p)*.35;o.y+=Math.cos(time/1900+o.p)*.25-o.s*.1;if(o.y<H*.2)o.y=H;
+      var al=.25+.6*Math.max(0,Math.sin(time/700+o.p*3)),gf=ctx.createRadialGradient(o.x,o.y,0,o.x,o.y,9);
+      gf.addColorStop(0,'rgba(255,226,150,'+al+')');gf.addColorStop(1,'rgba(255,226,150,0)');ctx.fillStyle=gf;ctx.beginPath();ctx.arc(o.x,o.y,9,0,TAU);ctx.fill();}
+    acc+=dt;if(acc>.8){acc=0;petals.push({x:Math.random()*W,y:-10,s:4+Math.random()*5,v:.3+Math.random()*.6,d:Math.random()*6,hue:hues[Math.floor(Math.random()*hues.length)]});if(petals.length>34)petals.shift();}
+    for(var p=0;p<petals.length;p++){var t=petals[p];t.y+=t.v;t.x+=Math.sin(time/900+t.d)*.5;if(t.y>H+10){t.y=-10;t.x=Math.random()*W;}
+      ctx.fillStyle='hsla('+t.hue+',80%,80%,.55)';ctx.beginPath();ctx.ellipse(t.x,t.y,t.s,t.s*.55,t.d+time/1500,0,TAU);ctx.fill();}
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+var words=["cutie ✨","gorgeous 💗","my favorite 🌷","hi beautiful","so pretty 😍","queen 👑","my person 💞","stunning ✨","aww 🥹"];
+function pop(x,y,t){var d=document.createElement('div');d.className='pop';d.textContent=t||words[Math.floor(Math.random()*words.length)];d.style.left=Math.min(Math.max(x,70),W-70)+'px';d.style.top=y+'px';document.body.appendChild(d);setTimeout(function(){d.remove();},1500);}
+/* sound: soft chimes */
+var AC=null,scale=[523.3,587.3,659.3,784,880,1046.5,1174.7,1318.5,1568];
+function chime(i){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();var o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;
+  o.type='sine';o.frequency.value=scale[i%scale.length];g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.09,t+.03);g.gain.exponentialRampToValueAtTime(.0001,t+1.6);
+  o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+1.7);}catch(e){}}
+
+/* typing + helpers */
+var timer=null,tm=null;
+function say(t,cb){
+  t=t.replace(/\{name\}/g,name);clearInterval(timer);clearTimeout(tm);
+  if(reduce){msgEl.textContent=t;if(cb)tm=setTimeout(cb,2200);return;}
+  var i=0;msgEl.textContent='';
+  timer=setInterval(function(){i++;msgEl.textContent=t.slice(0,i);if(i>=t.length){clearInterval(timer);if(cb)tm=setTimeout(cb,1300+t.length*14);}},32);
+}
+function seq(a,i,done){if(i>=a.length){done();return;}plant(W*(.1+Math.random()*.8),H*(.55+Math.random()*.2));say(a[i],function(){seq(a,i+1,done);});}
+function btn(label,fn,main){var b=document.createElement('button');b.textContent=label;if(main)b.className='main';b.onclick=fn;body.appendChild(b);return b;}
+function go(n){clearInterval(timer);clearTimeout(tm);body.innerHTML='';sky.innerHTML='';scenes[n]();}
+function next(n){btn('Continue',function(){chime(4);go(n);},true);}
+function reveal(items,mk,after){
+  var seen=0,bs=[];
+  items.forEach(function(it,i){var b=mk(it,i);bs.push(b);
+    b.onclick=function(){var first=!b.classList.contains('done');if(first){b.classList.add('done');seen++;}chime(i);plant(W*(.1+Math.random()*.8),H*.7);
+      say(it[1],(first&&seen===items.length)?after:null);};});
+}
+function heart(cx,cy,n,hue,pos){var s=Math.min(W/44,H/70);
+  return {x:function(i){var a=i/n*TAU;return cx+16*Math.pow(Math.sin(a),3)*s;},y:function(i){var a=i/n*TAU;return cy-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*s;}};}
+
+/* scenes */
+var scenes=[
+function(){
+  say("Before we begin, what should I call you?",function(){});
+  var inp=document.createElement('input');inp.placeholder='your name';inp.maxLength=24;inp.setAttribute('aria-label','your name');body.appendChild(inp);
+  function start(){name=(inp.value||'').trim()||'my love';chime(2);go(1);}
+  inp.onkeydown=function(e){if(e.key==='Enter')start();};
+  btn('Begin',start,true);
+},
+function(){
+  seq(["{name}.","I raised my voice at you, when all you’ve ever deserved from me is gentleness.","That’s on me, and only me.","We don’t do big words, you and me. We make it up to each other.","So I made you something. Take your time with it."],0,function(){next(2);});
+},
+function(){
+  var c=["Your smile makes every room feel warmer.","Your kindness is the loudest thing about you, {name}.","You are beautiful in a way that never needs effort.","Your laugh is my favorite sound in the world.","You’re brilliant, and you don’t even notice it.","You’re strong, even on the days you don’t feel it.","Your eyes could say everything and I’d listen.","You make ordinary days feel like favorites.","Your heart is the most beautiful thing about you."];
+  var h=heart(W/2,H*.64,9),lit=0;
+  say("Each star holds something I love about you. Touch them all.");
+  c.forEach(function(t,i){var b=document.createElement('button');b.className='star';b.textContent='✦';b.setAttribute('aria-label','star '+(i+1));
+    var x=h.x(i),y=h.y(i);b.style.left=x+'px';b.style.top=y+'px';
+    b.onclick=function(){var first=!b.classList.contains('lit');if(first){b.classList.add('lit');lit++;}chime(i);plant(x,H*.8);
+      if(first&&lit===9)say(t,function(){say("That’s only nine. I could fill the whole sky and never run out.",function(){next(3);});});else say(t);};
+    sky.appendChild(b);});
+},
+function(){
+  say("A few letters, for the moments you might need them. Open each one.");
+  reveal([["Open when you’re sad","Then breathe. You are loved more than any bad day can hide, {name}."],["Open when you doubt yourself","You are far more than you give yourself credit for. Brilliant, kind, and beautiful inside and out."],["Open when you miss me","I’m already thinking of you. Distance only shows how much room you take in my heart."],["Open when you can’t sleep","Close your eyes. Whatever tomorrow brings, I’m on your side."],["Open when you want to smile","Remember how you laugh. The whole world is softer when you’re happy."]],
+    function(it){return btn(it[0],null);},function(){next(4);});
+},
+function(){
+  say("Pop quiz! 📝 Which of these is true about you?");
+  var opts=[["A) You’re stunning","Correct! You’re stunning. Also correct: every other answer."],["B) You’re hilarious","Correct! Hilarious, and you don’t even try."],["C) You’re the sweetest","Correct! The sweetest, even when you pretend to be tough 😌"],["D) All of the above","Ding ding ding! 🎉 A perfect score, as always."]],cont=false;
+  opts.forEach(function(o,i){btn(o[0],function(){chime(i+2);plant(W*(.15+Math.random()*.7),H*.7);pop(W/2,H*.4,'✔ correct!');say(o[1]);if(!cont){cont=true;next(5);}});});
+},
+function(){
+  say("Official Make-Up Coupons 🎟️ Redeem every single one.");
+  reveal([["🤗 One extra-long hug","Redeemed! 🎉 One extra-long hug, no time limit."],["🍫 One snack run, your choice","Redeemed! 🍫 I’m already putting my shoes on."],["🎬 Movie night, your pick","Redeemed! 🎬 And I won’t say a word about your choice."],["💃 One kitchen dance","Redeemed! 💃 Music on, worries off."],["🍕 Dinner anywhere you like","Redeemed! 🍕 Pick the place, I’ll bring the appetite."],["🙌 One “you were right”","Redeemed! 🙌 Valid today and every day."]],
+    function(it){return btn(it[0],null);},function(){next(6);});
+},
+function(){
+  say("Five promises, sealed for you. Touch each seal.");
+  reveal([["","I promise to lower my voice and raise my patience."],["","I promise to listen before I answer."],["","I promise to be gentle with you on the hard days."],["","I promise to make it right with what I do, not just what I say."],["","I promise to keep choosing you, every day."]],
+    function(it){var b=btn('♡',null);b.className='seal';b.setAttribute('aria-label','promise seal');return b;},function(){next(7);});
+  body.addEventListener('click',function f(e){if(e.target.classList&&e.target.classList.contains('seal')&&e.target.classList.contains('done'))e.target.textContent='♥';});
+},
+function(){
+  var qs=[["Enda baby enayodaa upset ah?","Okay baby 🥹 that makes me so happy.","Baby, I never want to be the reason you’re upset. I’m listening now, and I’ll make it up to you."],
+   ["Enda baby enayodaa kohama ah?","Okay baby 🥹 my heart is lighter.","You have every right to be, baby. I’ll make it right, and I’ll never speak to you like that again."],
+   ["Enda baby enayodaa hurt ah?","Okay baby 🥹 I’m so glad.","Knowing I hurt you hurts me too, baby. Let me heal it, slowly and gently."],
+   ["Enda baby sad ah?","Good baby 🥹 keep that beautiful smile.","Come here, baby 🤗 I never want you sad because of me. I’m here, and I’ll make you smile again."],
+   ["Enda baby ku yoosinayaa ah?","Okay baby 😌 no overthinking, just us.","It’s okay baby, but don’t carry it alone. Tell me everything, I’ll never rush you."],
+   ["Enda baby annoyed ah?","Phew 😅 okay baby, what a relief.","Fair enough baby 😔 I’ll be better. Less shouting, more hugging."]],qi=0;
+  function ask(){
+    body.innerHTML='';
+    if(qi>=qs.length){say("That’s my baby, always honest with me 🥹",function(){next(8);});return;}
+    var q=qs[qi];say(q[0]);
+    btn('No 🙂',function(){chime(qi);plant(W*(.15+Math.random()*.7),H*.7);body.innerHTML='';qi++;say(q[1],ask);});
+    btn('Konjam 🥺',function(){why(q);});
+  }
+  function why(q){
+    body.innerHTML='';say("Sollu baby, why? I’m listening.");
+    var inp=document.createElement('input');inp.placeholder='tell me anything…';inp.maxLength=200;inp.setAttribute('aria-label','tell me why');body.appendChild(inp);
+    function done(){chime(3);plant(W*(.15+Math.random()*.7),H*.7);body.innerHTML='';qi++;say(q[2],ask);}
+    inp.onkeydown=function(e){if(e.key==='Enter')done();};
+    btn('Tell me',done,true);btn('Skip',done);
+  }
+  ask();
+},
+function(){
+  say("Now the most serious part, baby. Hubby promise 🤞 for everything I said today.");
+  var n=0;
+  btn('Hold me to it 🤞',function(){chime(2);chime(4);for(var i=0;i<8;i++)plant(W*(.1+Math.random()*.8),H*(.4+Math.random()*.3));body.innerHTML='';say("Hubby promise, baby. Every word I said today. Every single one 🤙💗",function(){next(9);});},true);
+  btn('Say it again 😏',function(){n++;chime(n);pop(W/2,H*.5,'hubby promise 🤙');say(n>2?"Hubby promise, hubby promise, hubby promise 🤙🤙🤙":"Hubby promise, baby 🤙");});
+},
+function(){
+  say("{name}, are we okay? 🥺",function(){});
+  btn('Yes, we’re okay 💗',function(){
+    body.innerHTML='';chime(5);
+    var h=heart(W/2,H*.62,30);for(var i=0;i<30;i++)(function(i){setTimeout(function(){plant(h.x(i),h.y(i),340+Math.random()*20);if(i%5===0)chime(i/5);},i*130);})(i);
+    seq(["Come here, {name} 🤗","You are my favorite person, my calm, my home.","Beautiful in every way, and I’ll spend my life telling you.","I love you. Always."],0,function(){btn('See it again',function(){go(1);});});
+  },true);
+  var bribes=["Okay, how about your favorite snack, delivered? 🍫","I’ll even do the dishes. Pinky promise. 🤙","You pick every movie for a month. 🎬","Two hugs. Maybe three. Final offer. 🤗","I’ll tell you how gorgeous you look, every single day 😌"],bi=0;
+  btn('Hmm, convince me 😏',function(){plant(W*(.15+Math.random()*.7),H*.6);chime(bi);pop(W/2,H*.5,'✨');say(bribes[bi++%bribes.length]);});
+  btn('I need a little time',function(){body.innerHTML='';plant(W/2,H*.6,340);say("Take all the time you need. I’ll be right here, loving you.");});
+}];
+
+[.18,.34,.5,.66,.82].forEach(function(p,i){setTimeout(function(){plant(W*p,H*(.66+(i%2)*.07));},300+i*400);});
+addEventListener('pointerdown',function(e){var t=e.target;if(t.closest&&t.closest('button,input'))return;plant(e.clientX,e.clientY);pop(e.clientX,e.clientY-30);});
+go(0);
+})();
+</script>
+</body>
+</html>
